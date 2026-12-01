@@ -6,6 +6,11 @@ All notable changes to mumpeer are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `GET /v1/status` reports the relay's own version as `ver` (for example `"0.3.1"`), so the bot can
+  pass it on and Mumcord can show which relay version a server runs.
+
 ## [0.3.1] - 2026-11-21
 
 ### Fixed
