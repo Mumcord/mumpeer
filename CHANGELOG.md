@@ -6,6 +6,8 @@ All notable changes to mumpeer are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-01
+
 ### Added
 
 - `GET /v1/status` reports the relay's own version as `ver` (for example `"0.3.1"`), so the bot can
