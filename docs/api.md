@@ -70,6 +70,7 @@ curl -fsS -H "Authorization: Bearer $SECRET" http://127.0.0.1:7480/v1/status
 ```json
 {
   "v": 1,
+  "ver": "0.3.1",
   "boot_id": "72b7cc68a6510b53",
   "host": "relay.example.org",
   "udp": 443,
@@ -86,6 +87,7 @@ curl -fsS -H "Authorization: Bearer $SECRET" http://127.0.0.1:7480/v1/status
 | Field | Meaning |
 | --- | --- |
 | `v` | API version, `1` |
+| `ver` | Version of the relay software, for example `0.3.1`. The bot passes it on to clients, which show it to the user. |
 | `boot_id` | 16 hex characters, new on every start. A change tells the bot the relay restarted, so it announces again. |
 | `host` | `public_host` from the config |
 | `udp`, `tcp` | The ports the relay listens on (`udp_listen`, `tcp_listen`) |
