@@ -262,6 +262,7 @@ fn route(head: &Head, body: &[u8], relay: &Relay) -> Response {
         ("GET", "/v1/status") => {
             let mut status = json!({
                 "v": 1,
+                "ver": env!("CARGO_PKG_VERSION"),
                 "boot_id": relay.boot_id,
                 "host": relay.announced.host,
                 "udp": relay.announced.udp,
@@ -468,6 +469,7 @@ mod tests {
         let body: serde_json::Value =
             serde_json::from_str(out.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(body["v"], 1);
+        assert_eq!(body["ver"], env!("CARGO_PKG_VERSION"));
         assert_eq!(body["boot_id"].as_str().unwrap().len(), 16);
         assert_eq!(body["fp"], "ab".repeat(32));
         assert_eq!(body["max_sessions"], 50);
