@@ -38,7 +38,7 @@ mumpeer never connects to the Mumble server; only the bot does.
 ### Docker image
 
 ```sh
-docker pull ghcr.io/mumcord/mumpeer:0.3.0
+docker pull ghcr.io/mumcord/mumpeer:0.3.2
 ```
 
 Multi-arch (amd64, arm64), Alpine based, runs as uid 10001. It reads
@@ -101,7 +101,7 @@ The relay part:
 ```yaml
 services:
   mumpeer:
-    image: ghcr.io/mumcord/mumpeer:0.3.0
+    image: ghcr.io/mumcord/mumpeer:0.3.2
     restart: unless-stopped
     environment:
       MUMPEER_API_SECRET: ${PEER_API_SECRET:?set PEER_API_SECRET in .env}
@@ -137,7 +137,7 @@ docker run -d --name mumpeer --restart unless-stopped \
   -v /etc/mumpeer/mumpeer.toml:/config/mumpeer.toml:ro \
   -v /etc/mumpeer/api_secret:/run/secrets/mumpeer_api_secret:ro \
   -v mumpeer-data:/var/lib/mumpeer \
-  ghcr.io/mumcord/mumpeer:0.3.0
+  ghcr.io/mumcord/mumpeer:0.3.2
 ```
 
 With `api_secret_file = "/run/secrets/mumpeer_api_secret"` in the config (the example's

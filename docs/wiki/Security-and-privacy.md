@@ -54,8 +54,10 @@ A relay has to know where to send packets, so whoever runs it can see:
 - **which two certificate hashes** talk to each other,
 - **how much** data flows and **when**.
 
-They **cannot** see screen shares, images or any other content. Mumcord tells users this
-before they use a relay. Voice and text never go through the relay.
+They **cannot** see screen shares, images, chat history or any other content. Mumcord tells
+users this before they use a relay. Voice and live chat never go through the relay; older chat
+history does when the `history` use is on (`[uses] history`), end-to-end encrypted like
+everything else.
 
 ## What is stored and logged
 
