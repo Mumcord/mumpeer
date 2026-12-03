@@ -20,6 +20,9 @@ All notable changes to mumpeer are listed here. The format follows
 - A history session counts against `max_sessions_per_peer` of the person who asked for it only, not
   of the one who holds the history, so one history bot can serve many people at once.
 - The `session ended` log line names the pair's use (`pair_use`) instead of a `plugin_data` flag.
+- On x86_64 hosts mumpeer now needs a processor with SSE4.2 (the x86-64-v2 level): Intel Core i
+  from 2008 on, AMD from Bulldozer (2011) on. The reason is Bovnar 2.2.0, the same version
+  Mumcord 0.11.0 uses; the data format is unchanged. aarch64 hosts are not affected.
 
 ## [0.3.2] - 2026-12-01
 
