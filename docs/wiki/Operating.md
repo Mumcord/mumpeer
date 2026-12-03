@@ -48,7 +48,9 @@ IP addresses, full certificate hashes, tokens, the secret, packet contents.
   `max_viewers` and `max_camera`. `broadcast` is absent when neither screen-share nor camera
   broadcasts are possible (each off in `[uses]` or with a limit of 0). `media` (the media
   profile version) is present whenever `broadcast` is. `plugin_data` (with
-  `max_kbps_per_sender`) is present unless `[uses] plugin_data = false`.
+  `max_kbps_per_sender`) is present unless `[uses] plugin_data = false`. `history` in `uses`
+  (next release) tells the bot that Mumcord clients and history bots may load chat history
+  through the relay.
 - Load: `totals` and `dropped` in the log.
 
 ## Broadcasts
