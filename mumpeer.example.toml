@@ -26,6 +26,8 @@ screen_share = true
 camera = true
 # Data of Mumcord plugins. On by default: set to false if you do not want to relay it.
 plugin_data = true
+# Chat history between Mumcord clients and from a history bot.
+history = true
 
 # Limits for plugin data; only used when plugin_data = true above.
 [plugin_data]
@@ -34,11 +36,15 @@ max_broadcasts = 16         # plugin-data broadcasts at the same time
 max_share_percent = 25      # share of limits.total_mbit that plugin data may use
 max_unit_bytes = 65536      # largest single data unit
 
+# Limits for chat history; only used when history = true above.
+[history]
+session_mbit = 20          # bandwidth per history session and direction
+
 [limits]
 session_mbit = 10           # bandwidth per session and direction
 total_mbit = 200            # bandwidth of all sessions together
 max_sessions = 50
-max_sessions_per_peer = 4   # per client certificate
+max_sessions_per_peer = 4   # per client certificate; history counts for the asker only
 token_ttl_s = 120           # both sides must connect within this time
 idle_timeout_s = 60
 max_session_s = 0           # 0 = unlimited

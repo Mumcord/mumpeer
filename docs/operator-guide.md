@@ -310,7 +310,7 @@ At `info`:
 | `mumpeer 0.3.0 relay for relay.example.org: UDP …, TCP …, API …; limits: …` | Start: version, address, listeners, main limits |
 | `relay fingerprint (SHA-256): …` | Start |
 | `totals sessions=… bytes=…` | Every 5 minutes |
-| `session ended session=… transports=udp/tcp duration_s=… bytes_ab=… bytes_ba=… dropped=… reason=…` | One per finished session |
+| `session ended session=… pair_use=… transports=udp/tcp duration_s=… bytes_ab=… bytes_ba=… dropped=… reason=…` | One per finished session |
 
 Session end reasons: `closed` (a client closed), `idle`, `revoked` (the bot dropped the pair,
 for example because a user left the server), `max_duration`, `bot_gone`.

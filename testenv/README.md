@@ -39,6 +39,7 @@ the generated relay config on every `up.sh`, so switch by running `up.sh` again.
 | `no-camera` | `[uses] camera = false` | camera sharing disabled; `broadcast.max_camera` is 0 in `/v1/status` |
 | `plugin-data` | `[uses] plugin_data = true` | plugin data on, default limits (`plugin_data.max_kbps_per_sender = 512` in `/v1/status`) |
 | `no-plugin-data` | `[uses] plugin_data = false` | plugin data off (the relay default); `plugin_data` is missing from `uses` in `/v1/status` |
+| `no-history` | `[uses] history = false` | chat history disabled on the relay; `history` is missing from `uses` in `/v1/status`, so clients and the history bot fall back to a direct link or the slow path |
 | `no-broadcast` | `[limits] max_broadcasts = 0`, `max_camera_broadcasts = 0` | pairs work, no broadcasts |
 | `old` | only `plugin_data = false`, no broadcast limits | a previous release (AC-7.5); set `MUMPEER_IMAGE` too |
 

@@ -23,7 +23,14 @@ fn every_profile_parses_with_its_uses_and_limits() {
     let all = profile("all").unwrap();
     assert_eq!(
         all.uses.enabled(),
-        ["images", "files", "screen_share", "camera", "plugin_data"]
+        [
+            "images",
+            "files",
+            "screen_share",
+            "camera",
+            "plugin_data",
+            "history"
+        ]
     );
     assert_eq!(
         (all.limits.max_broadcasts, all.limits.max_camera_broadcasts),
@@ -33,7 +40,7 @@ fn every_profile_parses_with_its_uses_and_limits() {
     let no_camera = profile("no-camera").unwrap();
     assert_eq!(
         no_camera.uses.enabled(),
-        ["images", "files", "screen_share", "plugin_data"]
+        ["images", "files", "screen_share", "plugin_data", "history"]
     );
     assert!(no_camera.uses.all(), "pairs without `use` keep working");
 
@@ -59,9 +66,12 @@ fn every_profile_parses_with_its_uses_and_limits() {
     let no_plugin_data = profile("no-plugin-data").unwrap();
     assert_eq!(
         no_plugin_data.uses.enabled(),
-        ["images", "files", "screen_share", "camera"]
+        ["images", "files", "screen_share", "camera", "history"]
     );
     assert!(no_plugin_data.uses.all());
+    let no_history = profile("no-history").unwrap();
+    assert!(!no_history.uses.history);
+    assert!(no_history.uses.plugin_data && no_history.uses.all());
     let old = profile("old").unwrap();
     assert!(
         !old.uses.plugin_data,

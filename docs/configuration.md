@@ -83,6 +83,7 @@ clients, and the API refuses pairs for a disabled use with `403 use_not_allowed`
 | `screen_share` | `true` | Screen sharing |
 | `camera` | `true` | Camera sharing (camera broadcasts only; not a pair use). Off: `POST /v1/broadcasts` with `use = camera` answers `403 use_not_allowed`. |
 | `plugin_data` | `true` | Data of Mumcord plugins. On by default; set `plugin_data = false` to turn it off. |
+| `history` | `true` | Chat history between Mumcord clients and from a history bot (`mumbot` with the `history` module); Mumcord calls it `hist`. Off: Mumcord and the bot load history directly or over the Mumble server instead, which is slower. |
 
 ## `[plugin_data]`
 
@@ -96,6 +97,15 @@ than 0.
 | `max_share_percent` | `25` | Share of `limits.total_mbit` that plugin data may use, 1 to 100. |
 | `max_unit_bytes` | `65536` | Largest single data unit in bytes, at most 1048576. |
 
+## `[history]`
+
+Limits for chat history. Only used while `[uses] history` is on (the default). History comes in
+bursts: a page of up to 8 MiB, then nothing until the next page.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `session_mbit` | `20` | Bandwidth per history session and direction, in Mbit/s, instead of `limits.session_mbit`. 20 Mbit/s moves a full page in about 3 s. History still counts against `limits.total_mbit` and `max_sessions`. Must be greater than 0. |
+
 ## `[limits]`
 
 All limits are optional. Every value must be greater than 0, except `max_session_s`, `max_broadcasts` and `max_camera_broadcasts`.
@@ -105,7 +115,7 @@ All limits are optional. Every value must be greater than 0, except `max_session
 | `session_mbit` | `10` | Bandwidth per session and direction, in Mbit/s. Above it packets are dropped, and the end-to-end QUIC connection slows down by itself. Short bursts (100 ms worth, at least 64 KiB) pass. |
 | `total_mbit` | `200` | Bandwidth of all sessions together, in Mbit/s. Same dropping rule. |
 | `max_sessions` | `50` | Sessions at the same time. Above it, `POST /v1/pairs` answers `503 relay_full` and a new `bind` gets `relay_full`. |
-| `max_sessions_per_peer` | `4` | Sessions at the same time per client certificate. Above it a `bind` gets `peer_limit`. |
+| `max_sessions_per_peer` | `4` | Sessions at the same time per client certificate. Above it a `bind` gets `peer_limit`. A history session (`use = history`) counts only for the person who asked (`a`), not for the one who holds the history (`b`, often a history bot), so one bot can serve many people at once. |
 | `token_ttl_s` | `120` | Seconds both sides have to connect with a new token. At most 65535. |
 | `idle_timeout_s` | `60` | A session without packets ends after this many seconds (Mumcord's keep-alive keeps a healthy session busy). |
 | `max_session_s` | `0` | Maximum length of a session in seconds; `0` means unlimited. |

@@ -130,7 +130,7 @@ sends before `ready` are discarded. On QUIC the close reason also carries the er
 | `not_allowed` | The certificate is not part of this pair, or this side is already bound | yes |
 | `bot_gone` | No API call from the bot for 90 s; the relay accepts no new sessions | no |
 | `relay_full` | `max_sessions` reached | no |
-| `peer_limit` | This certificate already has `max_sessions_per_peer` sessions | no |
+| `peer_limit` | This certificate already has `max_sessions_per_peer` sessions (history sessions count for the asking side only) | no |
 | `rate_limited` | Too many requests. Defined by the protocol; today the relay refuses over-limit sources before the handshake instead | no |
 | `version` | Unsupported `v` | yes |
 | `bad_request` | Malformed message, wrong ALPN or no client certificate | yes |
@@ -168,6 +168,9 @@ priority and its own limits from `[plugin_data]`:
   `session_mbit` or `broadcast_in_mbit`.
 - **Share:** all plugin data together uses at most `max_share_percent` (default 25 %) of
   `total_mbit`.
+
+Chat history (a pair with `use = history`) uses `[history] session_mbit` (default 20 Mbit/s)
+per direction instead of `session_mbit`, and counts against `total_mbit` like other sessions.
 - **Lowest priority:** plugin data only gets total bandwidth that leaves half of the total
   burst for everything else, so voice, screen sharing, images and files are never held up by
   it. While the relay is busy with them, plugin data is dropped (from senders) or waits (copies

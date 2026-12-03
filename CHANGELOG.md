@@ -6,6 +6,21 @@ All notable changes to mumpeer are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Chat history through the relay: Mumcord clients load older messages from each other and from a
+  history bot (`mumbot` with the `history` module) over a pair with `use = history` (Mumcord's
+  `hist`). It is on by default and listed in `uses` of `GET /v1/status`; `[uses] history = false`
+  turns it off. A history bot can be either end of such a pair, like any user.
+- `[history] session_mbit` (default 20) limits each history session per direction, separately from
+  `limits.session_mbit`, so a page of history arrives in a few seconds.
+
+### Changed
+
+- A history session counts against `max_sessions_per_peer` of the person who asked for it only, not
+  of the one who holds the history, so one history bot can serve many people at once.
+- The `session ended` log line names the pair's use (`pair_use`) instead of a `plugin_data` flag.
+
 ## [0.3.2] - 2026-12-01
 
 ### Added

@@ -41,6 +41,8 @@ pub struct Config {
     pub uses: Uses,
     #[serde(default)]
     pub plugin_data: PluginData,
+    #[serde(default)]
+    pub history: History,
 }
 
 /// Which Mumcord features may use this relay. A missing key means allowed, so existing configs
@@ -55,6 +57,8 @@ pub struct Uses {
     /// Camera broadcasts only; a pair never carries a camera.
     pub camera: bool,
     pub plugin_data: bool,
+    /// Chat history between Mumcord clients and history bots (wire name `hist`).
+    pub history: bool,
 }
 
 impl Default for Uses {
@@ -65,13 +69,20 @@ impl Default for Uses {
             screen_share: true,
             camera: true,
             plugin_data: true,
+            history: true,
         }
     }
 }
 
 impl Uses {
-    pub const NAMES: [&'static str; 5] =
-        ["images", "files", "screen_share", "camera", "plugin_data"];
+    pub const NAMES: [&'static str; 6] = [
+        "images",
+        "files",
+        "screen_share",
+        "camera",
+        "plugin_data",
+        "history",
+    ];
 
     /// The enabled uses by their API names, in a fixed order.
     pub fn enabled(&self) -> Vec<&'static str> {
@@ -89,13 +100,14 @@ impl Uses {
             "screen_share" => self.screen_share,
             "camera" => self.camera,
             "plugin_data" => self.plugin_data,
+            "history" => self.history,
             _ => false,
         }
     }
 
     /// A pair without a `use` is only allowed when the three original uses are on. It never
-    /// covers `plugin_data`, which must always be requested by name, nor `camera`, which is not a
-    /// pair use at all.
+    /// covers `plugin_data` or `history`, which must always be requested by name, nor `camera`,
+    /// which is not a pair use at all.
     pub fn all(&self) -> bool {
         self.images && self.files && self.screen_share
     }
@@ -123,6 +135,22 @@ impl Default for PluginData {
             max_share_percent: 25,
             max_unit_bytes: 65536,
         }
+    }
+}
+
+/// Limits for chat history (`use = history`); only effective when `[uses] history` is on.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct History {
+    /// Per history session and direction, instead of `limits.session_mbit`. History comes in
+    /// bursts (a page of up to 8 MiB, then silence), so its own rate lets an operator let pages
+    /// arrive quickly without raising the rate of screen sharing and files.
+    pub session_mbit: u32,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self { session_mbit: 20 }
     }
 }
 
@@ -260,6 +288,9 @@ impl Config {
         // One unit is buffered whole by the data plane, so its size needs a sane upper bound.
         if p.max_unit_bytes > 1_048_576 {
             bail!("plugin_data.max_unit_bytes must be at most 1048576");
+        }
+        if self.history.session_mbit == 0 {
+            bail!("history.session_mbit must be greater than 0");
         }
         Ok(())
     }
@@ -406,19 +437,26 @@ mod tests {
         let config = Config::parse(MINIMAL).unwrap();
         assert_eq!(
             config.uses.enabled(),
-            ["images", "files", "screen_share", "camera", "plugin_data"]
+            [
+                "images",
+                "files",
+                "screen_share",
+                "camera",
+                "plugin_data",
+                "history"
+            ]
         );
         let config = Config::parse("public_host = \"a.example\"\n[uses]\nfiles = false").unwrap();
         assert_eq!(
             config.uses.enabled(),
-            ["images", "screen_share", "camera", "plugin_data"]
+            ["images", "screen_share", "camera", "plugin_data", "history"]
         );
         assert!(!config.uses.all());
         // Cameras are not part of what a pair without `use` needs.
         let config = Config::parse("public_host = \"a.example\"\n[uses]\ncamera = false").unwrap();
         assert_eq!(
             config.uses.enabled(),
-            ["images", "files", "screen_share", "plugin_data"]
+            ["images", "files", "screen_share", "plugin_data", "history"]
         );
         assert!(config.uses.all());
         assert!(Config::parse("public_host = \"a.example\"\n[uses]\nvideo = true").is_err());
@@ -435,10 +473,7 @@ mod tests {
         assert!(!off.uses.allows("plugin_data"));
         assert!(off.uses.all());
         let on = Config::parse("public_host = \"a.example\"").unwrap();
-        assert_eq!(
-            on.uses.enabled(),
-            ["images", "files", "screen_share", "camera", "plugin_data"]
-        );
+        assert!(on.uses.enabled().contains(&"plugin_data"));
         assert_eq!(on.plugin_data, PluginData::default());
     }
 
@@ -461,6 +496,23 @@ mod tests {
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn history_is_a_use_with_its_own_limit() {
+        let config = Config::parse("public_host = \"a.example\"").unwrap();
+        assert!(config.uses.allows("history"));
+        assert_eq!(config.history.session_mbit, 20);
+        let off = Config::parse("public_host = \"a.example\"\n[uses]\nhistory = false").unwrap();
+        assert!(!off.uses.allows("history"));
+        assert!(!off.uses.enabled().contains(&"history"));
+        // A pair without `use` never needed history, so turning it off keeps those pairs.
+        assert!(off.uses.all());
+        let parse =
+            |body: &str| Config::parse(&format!("public_host = \"a.example\"\n[history]\n{body}"));
+        assert_eq!(parse("session_mbit = 50").unwrap().history.session_mbit, 50);
+        assert!(parse("session_mbit = 0").is_err());
+        assert!(parse("speed = 1").is_err());
     }
 
     #[test]
