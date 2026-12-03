@@ -19,8 +19,8 @@
 ## What is mumpeer?
 
 [Mumcord](https://github.com/Mumcord/mumcord) is a modern client for Mumble voice chat. Voice
-and text go through the Mumble server as always, but bigger things such as **screen sharing**
-and **full-size images** travel directly between two Mumcord users (peer to peer). That saves
+and text go through the Mumble server as always, but bigger things such as **screen sharing**,
+**full-size images** and **older chat history** travel directly between two Mumcord users (peer to peer). That saves
 the server's bandwidth, but a direct connection does not always work:
 
 - **NAT and carrier-grade NAT (CGNAT):** many home and mobile connections share one public
@@ -169,7 +169,7 @@ docker run -d --name mumpeer --restart unless-stopped \
   -v "$PWD/mumpeer.toml:/config/mumpeer.toml:ro" \
   -v "$PWD/api_secret:/run/secrets/mumpeer_api_secret:ro" \
   -v mumpeer-data:/var/lib/mumpeer \
-  ghcr.io/mumcord/mumpeer:0.3.0
+  ghcr.io/mumcord/mumpeer:0.3.2
 
 docker logs mumpeer 2>&1 | grep fingerprint
 # relay fingerprint (SHA-256): 3f…a9
@@ -186,7 +186,7 @@ the API never leaves the pair:
 ```yaml
 services:
   mumpeer:
-    image: ghcr.io/mumcord/mumpeer:0.3.0
+    image: ghcr.io/mumcord/mumpeer:0.3.2
     restart: unless-stopped
     environment:
       MUMPEER_API_SECRET: ${PEER_API_SECRET:?set PEER_API_SECRET in .env}
@@ -196,7 +196,7 @@ services:
       - mumpeer-data:/var/lib/mumpeer
 
   mumbot:
-    image: ghcr.io/mumcord/mumbot:0.6.0
+    image: ghcr.io/mumcord/mumbot:0.6.1
     command: ["peer"]
     restart: unless-stopped
     network_mode: "service:mumpeer"
@@ -237,6 +237,8 @@ One TOML file; only `public_host` is required. Full reference:
 | `udp_listen` / `tcp_listen` | `[::]:443` | Relay listeners (QUIC / TLS) |
 | `api_listen` | `127.0.0.1:7480` | Allowlist API for the bot |
 | `data_dir` | `/var/lib/mumpeer` | Generated relay key and certificate |
+| `[uses]` | all `true` | Which uses the relay carries: `images`, `files`, `screen_share`, `camera`, `plugin_data`, `history` |
+| `[history]` | `session_mbit = 20` | Bandwidth per chat-history session and direction (only with `[uses] history`) |
 | `api_secret_file` | none | File with the API secret (or `MUMPEER_API_SECRET`) |
 | `cert_file` / `key_file` | none | Your own certificate and key instead of the generated one |
 | `[limits]` | see below | Bandwidth, session and rate limits |
@@ -295,6 +297,10 @@ traffic.
 - Running relay sessions end on restart; Mumcord sets up a new one when needed. The bot sees
   the new `boot_id` and announces the relay again.
 - The config rejects unknown keys, so read [`CHANGELOG.md`](CHANGELOG.md) before upgrading.
+- **Chat history (next release):** the `history` use is on by default after the upgrade and
+  appears in `uses` of `GET /v1/status`. Set `[uses] history = false` to keep it off. A history
+  bot needs relay tokens from the peer bot like every user (with mumbot's default
+  `registered_only`, it must be registered on the Mumble server).
 
 ## Releases
 
@@ -303,7 +309,7 @@ the [releases page](https://github.com/Mumcord/mumpeer/releases), and as a multi
 image:
 
 ```sh
-docker pull ghcr.io/mumcord/mumpeer:0.3.0
+docker pull ghcr.io/mumcord/mumpeer:0.3.2
 ```
 
 `latest` follows the newest stable version; pre-releases (`-rc.N`) never move it. Pin a version

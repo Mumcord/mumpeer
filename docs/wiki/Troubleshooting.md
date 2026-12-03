@@ -27,6 +27,7 @@ The full table of start errors, symptoms and fixes: [troubleshooting](https://gi
 | `bot_gone` | No API call from the bot for 90 s | Restart or fix the bot |
 | `relay_full` / `peer_limit` | `max_sessions` / `max_sessions_per_peer` reached | Wait or raise the limit |
 | `relay_full` on broadcast creation | `max_broadcasts` (screen share) or `max_camera_broadcasts` (camera) reached, or `0` | Wait for a broadcast to end or raise the limit |
+| Mumcord loads chat history slowly although a relay is announced | `[uses] history = false`, or a mumpeer version before the history use (it is not listed in `uses` of `GET /v1/status`) | Upgrade, and set `history = true` (the default) |
 | Plugin data relayed unexpectedly after an upgrade | `[uses] plugin_data` defaults to `true` since 0.2.1 | Set `plugin_data = false` |
 | Attach button, screen sharing or camera disabled in Mumcord, with a reason | The matching switch in `[uses]` is `false`; the API answers `403 use_not_allowed` | Set it to `true` and restart mumpeer if you want the relay to carry that use |
 | Choppy screen share | Bandwidth limits drop packets (`dropped=` in the log) | Raise `session_mbit`/`total_mbit` if the uplink allows |
