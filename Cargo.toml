@@ -1,7 +1,7 @@
 [package]
 name = "mumpeer"
 description = "Relay server for Mumcord peer-to-peer features: forwards end-to-end encrypted QUIC packets between two Mumcord clients"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.90"
 license = "AGPL-3.0-only"
@@ -28,8 +28,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1.1"
 # The Bovnar media profile of Mumcord 0.9.0: the same document codec the client uses, so the
-# relay can route the new broadcast links without parsing their payload (FR-7.89).
-bovnar = "2.1.0"
+# relay can route the new broadcast links without parsing their payload (FR-7.89). Same version as
+# Mumcord 0.11.0; Bovnar 2.2 builds its C code for x86-64-v2, so x86_64 hosts need SSE4.2.
+bovnar = "2.2.0"
 
 [dev-dependencies]
 tempfile = "3"

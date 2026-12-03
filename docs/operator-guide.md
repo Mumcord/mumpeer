@@ -20,7 +20,7 @@ watch and update it.
 
 You need:
 
-- **A Linux host** (x86_64 or aarch64) with a public IP address, or a router that forwards
+- **A Linux host** (x86_64 with SSE4.2, or aarch64) with a public IP address, or a router that forwards
   UDP and TCP 443 to it. A small VPS is enough: the defaults target about 50 parallel screen
   shares on 2 vCPUs. Bandwidth matters more than CPU (see
   [sizing](configuration.md#sizing)).
