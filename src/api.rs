@@ -17,7 +17,7 @@ use crate::broadcast::{AdmitError, BroadcastId, BroadcastUse, CreateError};
 use crate::config::ApiSecret;
 use crate::config::Uses;
 use crate::limits::log_prefix;
-use crate::relay::{PairError, Relay};
+use crate::relay::{PairError, PairUse, Relay};
 
 const MAX_HEAD: usize = 8 * 1024;
 const MAX_BODY: usize = 4 * 1024;
@@ -228,8 +228,9 @@ async fn read_head<S: AsyncRead + Unpin>(
 struct PairRequest {
     a: String,
     b: String,
-    /// What the pair is for: `images`, `files`, `screen_share` or `plugin_data` (`camera` is a
-    /// broadcast use only).
+    /// What the pair is for: `images`, `files`, `screen_share`, `plugin_data` or `history`
+    /// (`camera` is a broadcast use only). For `history`, `a` is the person who asks and `b` holds
+    /// the history.
     #[serde(default)]
     r#use: Option<String>,
 }
@@ -309,8 +310,12 @@ fn route(head: &Head, body: &[u8], relay: &Relay) -> Response {
             if !allowed {
                 return Response::code(403, "use_not_allowed");
             }
-            let plugin_data = request.r#use.as_deref() == Some("plugin_data");
-            match relay.create_pair(a, b, plugin_data) {
+            let use_ = match request.r#use.as_deref() {
+                Some("plugin_data") => PairUse::PluginData,
+                Some("history") => PairUse::History,
+                _ => PairUse::Standard,
+            };
+            match relay.create_pair(a, b, use_) {
                 Ok(token) => Response::json(
                     201,
                     json!({ "tok": token, "expires_in": relay.token_ttl_s() }),
@@ -475,7 +480,14 @@ mod tests {
         assert_eq!(body["max_sessions"], 50);
         assert_eq!(
             body["uses"],
-            json!(["images", "files", "screen_share", "camera", "plugin_data"])
+            json!([
+                "images",
+                "files",
+                "screen_share",
+                "camera",
+                "plugin_data",
+                "history"
+            ])
         );
         assert_eq!(
             body["broadcast"],
@@ -561,7 +573,7 @@ mod tests {
         let body = json_body(&request(&off, &authed("GET", "/v1/status", "")).await);
         assert_eq!(
             body["uses"],
-            json!(["images", "files", "screen_share", "plugin_data"])
+            json!(["images", "files", "screen_share", "plugin_data", "history"])
         );
         let out = request(&off, &camera(&p)).await;
         assert!(out.starts_with("HTTP/1.1 403 Forbidden"), "{out}");
@@ -678,7 +690,7 @@ mod tests {
         let status = json_body(&request(&off, &authed("GET", "/v1/status", "")).await);
         assert_eq!(
             status["uses"],
-            json!(["images", "files", "screen_share", "camera"])
+            json!(["images", "files", "screen_share", "camera", "history"])
         );
         assert!(status.get("plugin_data").is_none());
         for req in [&pair, &create_pd] {
@@ -691,7 +703,14 @@ mod tests {
         let status = json_body(&request(&on, &authed("GET", "/v1/status", "")).await);
         assert_eq!(
             status["uses"],
-            json!(["images", "files", "screen_share", "camera", "plugin_data"])
+            json!([
+                "images",
+                "files",
+                "screen_share",
+                "camera",
+                "plugin_data",
+                "history"
+            ])
         );
         assert_eq!(status["plugin_data"], json!({ "max_kbps_per_sender": 256 }));
         for req in [&pair, &create_pd] {
@@ -818,7 +837,7 @@ mod tests {
             serde_json::from_str(out.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(
             body["uses"],
-            json!(["images", "screen_share", "camera", "plugin_data"])
+            json!(["images", "screen_share", "camera", "plugin_data", "history"])
         );
 
         for (extra, status) in [
@@ -837,6 +856,66 @@ mod tests {
                 assert!(out.contains(r#""code":"use_not_allowed""#), "{out}");
             }
         }
+    }
+
+    /// MP-1: `history` is a pair use of its own, on by default and switchable.
+    #[tokio::test]
+    async fn history_is_a_pair_use_of_its_own() {
+        let asker = "a".repeat(40);
+        let bot = "b".repeat(40);
+        let pair = authed(
+            "POST",
+            "/v1/pairs",
+            &format!(r#"{{"a":"{asker}","b":"{bot}","use":"history"}}"#),
+        );
+        let on = relay();
+        let status = json_body(&request(&on, &authed("GET", "/v1/status", "")).await);
+        assert!(
+            status["uses"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("history"))
+        );
+        let out = request(&on, &pair).await;
+        assert!(out.starts_with("HTTP/1.1 201"), "{out}");
+        assert!(
+            json_body(&out)["tok"]
+                .as_str()
+                .is_some_and(|t| t.len() == 43)
+        );
+
+        let off = relay_with("[uses]\nhistory = false");
+        let status = json_body(&request(&off, &authed("GET", "/v1/status", "")).await);
+        assert!(
+            !status["uses"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("history"))
+        );
+        let out = request(&off, &pair).await;
+        assert!(out.starts_with("HTTP/1.1 403"), "{out}");
+        assert!(out.contains(r#""code":"use_not_allowed""#), "{out}");
+        // Pairs without `use` and the other uses are unaffected.
+        let plain = authed(
+            "POST",
+            "/v1/pairs",
+            &format!(r#"{{"a":"{asker}","b":"{bot}"}}"#),
+        );
+        assert!(request(&off, &plain).await.starts_with("HTTP/1.1 201"));
+        // The wire name between client and bot is not an API name.
+        let wire = authed(
+            "POST",
+            "/v1/pairs",
+            &format!(r#"{{"a":"{asker}","b":"{bot}","use":"hist"}}"#),
+        );
+        assert!(request(&on, &wire).await.starts_with("HTTP/1.1 400"));
+        // History is not a broadcast use.
+        let broadcast = authed(
+            "POST",
+            "/v1/broadcasts",
+            &format!(r#"{{"publisher":"{bot}","max_viewers":5,"use":"history"}}"#),
+        );
+        assert!(request(&on, &broadcast).await.starts_with("HTTP/1.1 400"));
     }
 
     #[tokio::test]
@@ -884,7 +963,7 @@ mod tests {
     async fn delete_peer_and_unknown_routes() {
         let relay = relay();
         relay
-            .create_pair("a".repeat(40), "b".repeat(40), false)
+            .create_pair("a".repeat(40), "b".repeat(40), PairUse::Standard)
             .ok()
             .unwrap();
         let out = request(

@@ -21,7 +21,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::{sleep_until, timeout};
 
 use crate::broadcast::{self, PublisherBind, Registry, ViewerBind};
-use crate::config::{Config, Limits, PluginData, Uses};
+use crate::config::{Config, History, Limits, PluginData, Uses};
 use crate::limits::{
     Bandwidth, PairRate, SourceLimits, TokenBucket, kbit_to_bytes, lock, mbit_to_bytes,
 };
@@ -270,10 +270,33 @@ impl LinkTx {
     }
 }
 
-struct Pair {
-    hashes: [String; 2],
+/// What a pair carries, as far as the relay treats it differently. The relay never looks inside
+/// the packets; this only picks limits and accounting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairUse {
+    /// `images`, `files`, `screen_share`, or no `use` at all.
+    Standard,
     /// `use = plugin_data`: each side is one sender with the plugin-data limits.
-    plugin_data: bool,
+    PluginData,
+    /// `use = history`: the asking person is `a`, the holder of the history (another client or a
+    /// history bot) is `b`.
+    History,
+}
+
+impl PairUse {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::PluginData => "plugin_data",
+            Self::History => "history",
+        }
+    }
+}
+
+struct Pair {
+    /// `[a, b]` as the bot asked for the pair.
+    hashes: [String; 2],
+    use_: PairUse,
     expires_at: Instant,
     bound: [bool; 2],
     /// Set by the first `bind`; from then on the pair counts as a session.
@@ -286,6 +309,16 @@ struct Pair {
 impl Pair {
     fn has(&self, hash: &str) -> bool {
         self.hashes.iter().any(|h| h == hash)
+    }
+
+    /// Whether this pair counts towards `max_sessions_per_peer` of `hash`. A history pair counts
+    /// only for the person who asked (spec 16 MP-3): one history bot serves many people at once,
+    /// and counting those sessions against the bot would make it the bottleneck.
+    fn counts_for(&self, hash: &str) -> bool {
+        match self.use_ {
+            PairUse::History => self.hashes[0] == hash,
+            PairUse::Standard | PairUse::PluginData => self.has(hash),
+        }
     }
 
     fn expired(&self, now: Instant) -> bool {
@@ -301,7 +334,7 @@ impl Pair {
 struct FirstSide {
     key: [u8; 32],
     id: String,
-    plugin_data: bool,
+    use_: PairUse,
     expires_at: Instant,
     partner: oneshot::Receiver<Link>,
     end: watch::Receiver<Option<EndReason>>,
@@ -323,6 +356,7 @@ pub struct Relay {
     limits: Limits,
     pub uses: Uses,
     pub plugin_data: PluginData,
+    history: History,
     pub sources: SourceLimits,
     pair_rate: PairRate,
     /// Screen-share broadcasts; they don't count as sessions (spec 07 FR-7.46).
@@ -348,6 +382,7 @@ impl Relay {
             limits,
             uses: config.uses,
             plugin_data: config.plugin_data,
+            history: config.history,
             pairs: Mutex::new(HashMap::new()),
             bot_seen: Mutex::new(None),
             bytes_total: AtomicU64::new(0),
@@ -386,15 +421,9 @@ impl Relay {
         lock(&self.bot_seen).is_none_or(|seen| seen.elapsed() >= BOT_GONE_AFTER)
     }
 
-    /// A new pair for two different certificate hashes (validated by the caller); `plugin_data`
-    /// for `use = plugin_data`. A pair for the same two hashes is replaced: its token stops
-    /// working and its session ends.
-    pub fn create_pair(
-        &self,
-        a: String,
-        b: String,
-        plugin_data: bool,
-    ) -> Result<String, PairError> {
+    /// A new pair for two different certificate hashes (validated by the caller). A pair for the
+    /// same two hashes is replaced: its token stops working and its session ends.
+    pub fn create_pair(&self, a: String, b: String, use_: PairUse) -> Result<String, PairError> {
         if !self.pair_rate.allow() {
             return Err(PairError::RateLimited);
         }
@@ -416,7 +445,7 @@ impl Relay {
             sha256(token.as_bytes()),
             Pair {
                 hashes: [a, b],
-                plugin_data,
+                use_,
                 expires_at: Instant::now() + ttl,
                 bound: [false, false],
                 session: None,
@@ -476,7 +505,8 @@ impl Relay {
         if pair
             .hashes
             .iter()
-            .any(|h| active().filter(|p| p.has(h)).count() >= per_peer)
+            .filter(|h| pair.counts_for(h))
+            .any(|h| active().filter(|p| p.counts_for(h)).count() >= per_peer)
         {
             return Err(Refusal::PeerLimit);
         }
@@ -489,7 +519,7 @@ impl Relay {
         Ok(Bind::First(FirstSide {
             key,
             id,
-            plugin_data: pair.plugin_data,
+            use_: pair.use_,
             expires_at: pair.expires_at,
             partner: rx,
             end: pair.end.subscribe(),
@@ -568,7 +598,7 @@ impl Relay {
         let FirstSide {
             key,
             id,
-            plugin_data,
+            use_,
             expires_at,
             partner,
             mut end,
@@ -579,7 +609,7 @@ impl Relay {
         }
         tokio::select! {
             other = partner => match other {
-                Ok(other) => self.run_session(key, id, plugin_data, link, other, end).await,
+                Ok(other) => self.run_session(key, id, use_, link, other, end).await,
                 Err(_) => link.close().await,
             },
             () = sleep_until(expires_at.into()) => {
@@ -609,7 +639,7 @@ impl Relay {
         &self,
         key: [u8; 32],
         id: String,
-        plugin_data: bool,
+        use_: PairUse,
         mut first: Link,
         mut second: Link,
         mut end: watch::Receiver<Option<EndReason>>,
@@ -628,8 +658,8 @@ impl Relay {
             EndReason::Closed
         } else {
             tokio::select! {
-                r = self.pump(&mut a_rx, &mut b_tx, &stats[0], plugin_data, started, &last_packet) => r,
-                r = self.pump(&mut b_rx, &mut a_tx, &stats[1], plugin_data, started, &last_packet) => r,
+                r = self.pump(&mut a_rx, &mut b_tx, &stats[0], use_, started, &last_packet) => r,
+                r = self.pump(&mut b_rx, &mut a_tx, &stats[1], use_, started, &last_packet) => r,
                 r = self.watch(started, &last_packet, &mut end) => r,
             }
         };
@@ -639,7 +669,7 @@ impl Relay {
         let [ab, ba] = &stats;
         tracing::info!(
             session = %id,
-            plugin_data,
+            pair_use = use_.name(),
             transports = %transports,
             duration_s = started.elapsed().as_secs(),
             bytes_ab = ab.bytes.load(Ordering::Relaxed),
@@ -650,6 +680,15 @@ impl Relay {
         );
     }
 
+    /// What one side of a session may send, in bytes per second.
+    fn sender_rate(&self, use_: PairUse) -> f64 {
+        match use_ {
+            PairUse::Standard => mbit_to_bytes(self.limits.session_mbit),
+            PairUse::PluginData => kbit_to_bytes(self.plugin_data.max_kbps_per_sender),
+            PairUse::History => mbit_to_bytes(self.history.session_mbit),
+        }
+    }
+
     /// Copies packets one way, unchanged, within the session and total bandwidth limits. For
     /// plugin data the sending side is capped at `max_kbps_per_sender`, and its packets only get
     /// spare bandwidth within the plugin-data share (spec 09 FR-9.85, FR-9.86).
@@ -658,15 +697,12 @@ impl Relay {
         rx: &mut LinkRx,
         tx: &mut LinkTx,
         stats: &Direction,
-        plugin_data: bool,
+        use_: PairUse,
         started: Instant,
         last_packet: &AtomicU64,
     ) -> EndReason {
-        let mut bucket = TokenBucket::new(if plugin_data {
-            kbit_to_bytes(self.plugin_data.max_kbps_per_sender)
-        } else {
-            mbit_to_bytes(self.limits.session_mbit)
-        });
+        let plugin_data = use_ == PairUse::PluginData;
+        let mut bucket = TokenBucket::new(self.sender_rate(use_));
         loop {
             let Some(packet) = rx.recv().await else {
                 return EndReason::Closed;
@@ -869,7 +905,10 @@ mod tests {
     #[test]
     fn only_the_pair_may_bind() {
         let relay = relay("");
-        let token = relay.create_pair(A.into(), B.into(), false).ok().unwrap();
+        let token = relay
+            .create_pair(A.into(), B.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
         assert!(relay.allowed(A) && relay.allowed(B) && !relay.allowed(C));
         assert_eq!(refusal(relay.bind(&token, C)), Refusal::NotAllowed);
         assert_eq!(
@@ -887,8 +926,14 @@ mod tests {
     #[test]
     fn new_pair_and_drop_peer_revoke() {
         let relay = relay("");
-        let old = relay.create_pair(A.into(), B.into(), false).ok().unwrap();
-        let new = relay.create_pair(B.into(), A.into(), false).ok().unwrap();
+        let old = relay
+            .create_pair(A.into(), B.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
+        let new = relay
+            .create_pair(B.into(), A.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
         assert_eq!(refusal(relay.bind(&old, A)), Refusal::UnknownToken);
         relay.drop_peer(B);
         assert_eq!(refusal(relay.bind(&new, A)), Refusal::UnknownToken);
@@ -898,7 +943,10 @@ mod tests {
     #[test]
     fn broadcasts_join_the_allowlist_and_leave_with_drop_peer() {
         let relay = relay("max_sessions = 1\nmax_sessions_per_peer = 1");
-        let ab = relay.create_pair(A.into(), B.into(), false).ok().unwrap();
+        let ab = relay
+            .create_pair(A.into(), B.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
         assert!(relay.bind(&ab, A).is_ok());
         // A full relay and a busy peer still get broadcasts (spec 07 FR-7.46).
         let (id, _) = relay
@@ -915,27 +963,115 @@ mod tests {
     #[test]
     fn session_limits() {
         let relay = relay("max_sessions = 2\nmax_sessions_per_peer = 1");
-        let ab = relay.create_pair(A.into(), B.into(), false).ok().unwrap();
-        let ac = relay.create_pair(A.into(), C.into(), false).ok().unwrap();
+        let ab = relay
+            .create_pair(A.into(), B.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
+        let ac = relay
+            .create_pair(A.into(), C.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
         let bind = relay.bind(&ab, A);
         assert!(bind.is_ok());
         assert_eq!(refusal(relay.bind(&ac, C)), Refusal::PeerLimit);
         let relay = self::relay("max_sessions = 1");
-        let ab = relay.create_pair(A.into(), B.into(), false).ok().unwrap();
-        let bc = relay.create_pair(B.into(), C.into(), false).ok().unwrap();
+        let ab = relay
+            .create_pair(A.into(), B.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
+        let bc = relay
+            .create_pair(B.into(), C.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
         let bind = relay.bind(&ab, A);
         assert!(bind.is_ok());
         assert_eq!(refusal(relay.bind(&bc, C)), Refusal::RelayFull);
         assert!(matches!(
-            relay.create_pair(A.into(), C.into(), false),
+            relay.create_pair(A.into(), C.into(), PairUse::Standard),
             Err(PairError::RelayFull)
         ));
+    }
+
+    const D: &str = "dddddddddddddddddddddddddddddddddddddddd";
+
+    /// MP-2, MP-3: a history bot (`B`) holds history for many people at once. Each history
+    /// session counts against the person who asked (`a`), never against the holder (`b`).
+    #[test]
+    fn history_sessions_count_against_the_asker_not_the_holder() {
+        let relay = relay("max_sessions = 10\nmax_sessions_per_peer = 1");
+        for asker in [A, C, D] {
+            let token = relay
+                .create_pair(asker.into(), B.into(), PairUse::History)
+                .ok()
+                .unwrap();
+            // The bot may bind first or second; both work.
+            assert!(
+                matches!(relay.bind(&token, B), Ok(Bind::First(_))),
+                "{asker}"
+            );
+            assert!(matches!(relay.bind(&token, asker), Ok(Bind::Second(_))));
+        }
+        assert_eq!(relay.sessions(), 3);
+        // The bot's other pairs are not held back by the history it serves.
+        let e = "e".repeat(40);
+        let be = relay
+            .create_pair(B.into(), e.clone(), PairUse::Standard)
+            .ok()
+            .unwrap();
+        assert!(relay.bind(&be, B).is_ok());
+        // The asker's own limit still applies, to history and to everything else.
+        let a_e = relay
+            .create_pair(A.into(), e.clone(), PairUse::History)
+            .ok()
+            .unwrap();
+        assert_eq!(refusal(relay.bind(&a_e, e.as_str())), Refusal::PeerLimit);
+        let a_e = relay
+            .create_pair(A.into(), e, PairUse::Standard)
+            .ok()
+            .unwrap();
+        assert_eq!(refusal(relay.bind(&a_e, A)), Refusal::PeerLimit);
+    }
+
+    #[test]
+    fn history_sessions_still_fill_the_relay() {
+        let relay = relay("max_sessions = 2");
+        for asker in [A, C] {
+            let token = relay
+                .create_pair(asker.into(), B.into(), PairUse::History)
+                .ok()
+                .unwrap();
+            assert!(relay.bind(&token, B).is_ok());
+        }
+        let token = relay.create_pair(D.into(), B.into(), PairUse::Standard);
+        assert!(matches!(token, Err(PairError::RelayFull)));
+    }
+
+    #[test]
+    fn each_use_has_its_own_rate() {
+        let config = Config::parse(
+            "public_host = \"relay.test\"\n[limits]\nsession_mbit = 10\n\
+             [plugin_data]\nmax_kbps_per_sender = 256\n[history]\nsession_mbit = 40",
+        )
+        .unwrap();
+        let announced = Announced {
+            host: "relay.test".into(),
+            udp: 443,
+            tcp: 443,
+            fp: "00".repeat(32),
+        };
+        let relay = Relay::new(&config, announced);
+        assert_eq!(relay.sender_rate(PairUse::Standard), mbit_to_bytes(10));
+        assert_eq!(relay.sender_rate(PairUse::PluginData), kbit_to_bytes(256));
+        assert_eq!(relay.sender_rate(PairUse::History), mbit_to_bytes(40));
     }
 
     #[test]
     fn bot_gone_refuses_binds() {
         let relay = relay("");
-        let token = relay.create_pair(A.into(), B.into(), false).ok().unwrap();
+        let token = relay
+            .create_pair(A.into(), B.into(), PairUse::Standard)
+            .ok()
+            .unwrap();
         *lock(&relay.bot_seen) = Some(Instant::now() - BOT_GONE_AFTER);
         assert_eq!(refusal(relay.bind(&token, A)), Refusal::BotGone);
     }
@@ -943,9 +1079,13 @@ mod tests {
     #[test]
     fn pairs_per_minute() {
         let relay = relay("pairs_per_min = 1");
-        assert!(relay.create_pair(A.into(), B.into(), false).is_ok());
+        assert!(
+            relay
+                .create_pair(A.into(), B.into(), PairUse::Standard)
+                .is_ok()
+        );
         assert!(matches!(
-            relay.create_pair(A.into(), C.into(), false),
+            relay.create_pair(A.into(), C.into(), PairUse::Standard),
             Err(PairError::RateLimited)
         ));
     }

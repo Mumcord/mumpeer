@@ -758,7 +758,7 @@ async fn camera_broadcasts_need_the_camera_use() {
     let status: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(
         status["uses"],
-        serde_json::json!(["images", "files", "screen_share", "plugin_data"])
+        serde_json::json!(["images", "files", "screen_share", "plugin_data", "history"])
     );
     assert_eq!(status["broadcast"]["max_camera"], 0);
     // Screen shares keep working.
