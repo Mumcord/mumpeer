@@ -438,3 +438,80 @@ async fn dropping_a_peer_ends_its_session() {
     timeout(WAIT, qa.conn.closed()).await.unwrap();
     assert_eq!(tb.recv().await, None);
 }
+
+async fn history_pair(relay: &Relay, asker: &Identity, holder: &Identity) -> String {
+    let body = format!(
+        r#"{{"a":"{}","b":"{}","use":"history"}}"#,
+        asker.hash, holder.hash
+    );
+    let (status, body) = api(relay, "POST", "/v1/pairs", &body, SECRET).await;
+    assert_eq!(status, 201, "{body}");
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    body["tok"].as_str().unwrap().to_owned()
+}
+
+/// MP-1 … MP-3: one history bot answers two people at once through the relay, although each
+/// certificate may only have one session. The bot binds first and waits, like an answering side
+/// that got its token first; the packets pass unchanged in both directions.
+#[tokio::test]
+async fn a_history_bot_serves_several_people_at_once() {
+    let relay = relay("max_sessions_per_peer = 1\n[history]\nsession_mbit = 20").await;
+    let (_, status) = api(&relay, "GET", "/v1/status", "", SECRET).await;
+    let status: serde_json::Value = serde_json::from_str(&status).unwrap();
+    assert!(
+        status["uses"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("history")),
+        "{status}"
+    );
+
+    let (bot, alice, carol) = (identity(), identity(), identity());
+    let to_alice = history_pair(&relay, &alice, &bot).await;
+    let to_carol = history_pair(&relay, &carol, &bot).await;
+
+    let mut bot_alice = quic_bind(&relay, &bot, &to_alice).await;
+    assert_eq!(bot_alice.control().await["t"], "waiting");
+    let mut bot_carol = tcp_bind(&relay, &bot, &to_carol).await;
+    assert_eq!(bot_carol.control().await["t"], "waiting");
+    let mut qa = quic_bind(&relay, &alice, &to_alice).await;
+    assert_eq!(qa.control().await["t"], "ready");
+    assert_eq!(bot_alice.control().await["t"], "ready");
+    let mut qc = quic_bind(&relay, &carol, &to_carol).await;
+    assert_eq!(qc.control().await["t"], "ready");
+    assert_eq!(bot_carol.control().await["t"], "ready");
+
+    // A request from Alice, a page back from the bot.
+    qa.conn.send_datagram(b"list".to_vec().into()).unwrap();
+    let got = timeout(WAIT, bot_alice.conn.read_datagram())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.as_ref(), b"list");
+    let page: Vec<u8> = (0..1200).map(|i| (i % 251) as u8).collect();
+    bot_alice.conn.send_datagram(page.clone().into()).unwrap();
+    let got = timeout(WAIT, qa.conn.read_datagram())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.as_ref(), page.as_slice());
+
+    // Carol over QUIC, the bot over TLS/TCP (kind 1 = one inner packet).
+    qc.conn.send_datagram(b"get".to_vec().into()).unwrap();
+    assert_eq!(bot_carol.recv().await, Some((1, b"get".to_vec())));
+    bot_carol.send(1, &page).await;
+    let got = timeout(WAIT, qc.conn.read_datagram())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.as_ref(), page.as_slice());
+
+    let (_, status) = api(&relay, "GET", "/v1/status", "", SECRET).await;
+    assert!(status.contains(r#""sessions":2"#), "{status}");
+
+    // Alice's own limit still applies: a second session of hers is refused.
+    let dave = identity();
+    let second = history_pair(&relay, &alice, &dave).await;
+    let mut refused = quic_bind(&relay, &alice, &second).await;
+    assert_eq!(refused.control().await["code"], "peer_limit");
+}
