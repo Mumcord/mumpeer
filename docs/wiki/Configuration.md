@@ -35,12 +35,16 @@ files = true         # file transfers
 screen_share = true  # screen sharing
 camera = true        # camera sharing (broadcasts only)
 plugin_data = true   # data of Mumcord plugins
+history = true       # chat history (clients and history bots)
 
 [plugin_data]        # only used when plugin_data = true
 max_kbps_per_sender = 512  # sustained upload per sender, announced to clients
 max_broadcasts = 16        # plugin-data broadcasts at the same time
 max_share_percent = 25     # share of limits.total_mbit for plugin data (1-100)
 max_unit_bytes = 65536     # largest single data unit (at most 1048576)
+
+[history]            # only used when history = true
+session_mbit = 20          # bandwidth per history session and direction
 ```
 
 All switches are optional and default to `true`, so a config without this section relays
@@ -70,7 +74,7 @@ and `POST /v1/pairs` refuses a disabled use with `403 use_not_allowed`. Details 
 session_mbit = 10           # per session and direction; above it packets are dropped
 total_mbit = 200            # all sessions together
 max_sessions = 50           # then relay_full
-max_sessions_per_peer = 4   # per client certificate; then peer_limit
+max_sessions_per_peer = 4   # per client certificate; then peer_limit (history: asker only)
 token_ttl_s = 120           # both sides must connect within this time
 idle_timeout_s = 60         # a session without packets ends
 max_session_s = 0           # 0 = unlimited

@@ -103,7 +103,12 @@ one sharer and several viewers instead of a pair; see the
   (16), `max_share_percent` (25 % of `total_mbit`) and `max_unit_bytes` (65536). Plugin data has
   the lowest priority and only uses bandwidth the other uses leave free. See the
   [wiki](https://github.com/Mumcord/mumpeer/wiki/Configuration#allowed-uses).
-- **Allowed uses:** the `[uses]` switches (`images`, `files`, `screen_share`, `camera`, and `plugin_data` for plugin data, which is on by default like the others) let the operator
+- **Chat history:** Mumcord clients load older chat messages from each other and from a
+  history bot (`mumbot` with the `history` module) through the relay (`use = history`, `hist` in
+  Mumcord). It is on by default; `[history] session_mbit` (20) limits each history session, and a
+  history session counts against `max_sessions_per_peer` of the person who asked only, so one bot
+  can serve many people at once.
+- **Allowed uses:** the `[uses]` switches (`images`, `files`, `screen_share`, `camera`, `plugin_data` and `history`, all on by default) let the operator
   decide which kinds of traffic the relay carries; Mumcord shows disabled uses with a reason.
 - **Strong identity checks:** TLS 1.3 only, a client certificate is mandatory, and clients pin
   the relay's certificate by its SHA-256 fingerprint.
@@ -264,7 +269,7 @@ Defaults are sized for a 2-vCPU VPS with about 50 parallel screen shares:
 | `session_mbit` | 10 | Bandwidth per session and direction; above it packets are dropped |
 | `total_mbit` | 200 | Bandwidth of all sessions together |
 | `max_sessions` | 50 | Sessions at the same time (`relay_full` above) |
-| `max_sessions_per_peer` | 4 | Sessions per client certificate (`peer_limit` above) |
+| `max_sessions_per_peer` | 4 | Sessions per client certificate (`peer_limit` above); history sessions count for the asker only |
 | `token_ttl_s` | 120 | Time for both sides to connect with a new token |
 | `idle_timeout_s` | 60 | A session without packets ends after this time |
 | `max_session_s` | 0 | Maximum session length, 0 = unlimited |

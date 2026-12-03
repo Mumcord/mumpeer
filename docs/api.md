@@ -78,7 +78,7 @@ curl -fsS -H "Authorization: Bearer $SECRET" http://127.0.0.1:7480/v1/status
   "fp": "0b355b90b32dae6e5fe93b59215ab74449e26a695328b27b861cba4f90c16ad5",
   "sessions": 0,
   "max_sessions": 50,
-  "uses": ["images", "files", "screen_share", "camera", "plugin_data"],
+  "uses": ["images", "files", "screen_share", "camera", "plugin_data", "history"],
   "broadcast": {"max_viewers": 25, "max_camera": 18},
   "plugin_data": {"max_kbps_per_sender": 512}
 }
@@ -94,7 +94,7 @@ curl -fsS -H "Authorization: Bearer $SECRET" http://127.0.0.1:7480/v1/status
 | `fp` | SHA-256 of the relay certificate (DER), 64 lowercase hex characters: what clients pin |
 | `sessions` | Pairs with at least one connected side |
 | `max_sessions` | The configured limit |
-| `uses` | The features allowed to use this relay (`[uses]` in the config), any of `images`, `files`, `screen_share`, `camera`, `plugin_data` (the last one unless the operator turned it off). The bot announces them to clients. |
+| `uses` | The features allowed to use this relay (`[uses]` in the config), any of `images`, `files`, `screen_share`, `camera`, `plugin_data`, `history`. The bot announces them to clients. |
 | `plugin_data` | Present only when `plugin_data` is in `uses`. `max_kbps_per_sender` is the per-sender limit (`[plugin_data]` in the config); the bot announces it to clients. |
 | `broadcast` | Present only when screen-share broadcasts (`screen_share` allowed and `max_broadcasts` above 0) or camera broadcasts (`camera` allowed and `max_camera_broadcasts` above 0) are available. `max_viewers` is `max_viewers_per_broadcast`; the bot announces it to clients as `bc`. `max_camera` is `max_camera_broadcasts`, or 0 when `camera` is not allowed. |
 
@@ -114,7 +114,7 @@ Body:
 | Field | Meaning |
 | --- | --- |
 | `a`, `b` | Mumble certificate hashes of the two users: SHA-1 of the certificate DER, 40 hex characters (any case; stored lowercase). Must differ. |
-| `use` | Optional. What the pair is for: `images`, `files`, `screen_share` or `plugin_data`. A disabled use is refused with `403 use_not_allowed`. `camera` is a broadcast use only and gives `400 bad_request` here. Without `use` the pair is only created when `images`, `files` and `screen_share` are enabled; such a pair never carries plugin data. Any other value is `400 bad_request`. |
+| `use` | Optional. What the pair is for: `images`, `files`, `screen_share`, `plugin_data` or `history`. For `history`, `a` is the person who asks and `b` holds the history (another Mumcord client or a history bot, which binds with its Mumble certificate like any user); the session runs at `[history] session_mbit` and counts against `max_sessions_per_peer` of `a` only. A disabled use is refused with `403 use_not_allowed`. `camera` is a broadcast use only and gives `400 bad_request` here. Without `use` the pair is only created when `images`, `files` and `screen_share` are enabled; such a pair never carries plugin data and gets no history limits. Any other value is `400 bad_request`. |
 
 `201 Created`:
 
