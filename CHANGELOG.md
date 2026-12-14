@@ -6,6 +6,16 @@ All notable changes to mumpeer are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-14
+
+### Security
+
+- Bovnar 2.2.1, the library that reads the media streams of Mumcord clients, fixes three problems
+  with crafted input. The worst (GHSA-4j76-9w83-hf89, high) lets a small document with very wide
+  numbers keep the processor busy for many seconds. GHSA-pfrf-mfhm-36pj (medium) is a similar
+  problem when converting units, and GHSA-r7c3-97mv-9vgw (medium) can make a read from a network
+  socket wait forever. The data format is unchanged. Updating is recommended for every relay.
+
 ## [0.5.0] - 2026-12-14
 
 ### Changed
