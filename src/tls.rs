@@ -161,7 +161,7 @@ impl ClientCertVerifier for AnyClientCert {
 }
 
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 /// TLS 1.3 with a mandatory client certificate and ALPN `mumpeer/1`; used for TCP and QUIC.

@@ -100,25 +100,37 @@ impl ServerCertVerifier for Pinned {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &rustls::crypto::aws_lc_rs::default_provider().signature_verification_algorithms,
         )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        rustls::crypto::aws_lc_rs::default_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }
 }
 
 fn client_tls(fp: &str, id: Option<&Identity>) -> rustls::ClientConfig {
-    let builder = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .unwrap()
-    .dangerous()
-    .with_custom_certificate_verifier(Arc::new(Pinned(fp.to_owned())));
+    client_tls_with(rustls::crypto::aws_lc_rs::default_provider(), fp, id)
+}
+
+/// The TLS library of Mumcord up to 0.12.1, without post-quantum key exchange.
+#[expect(deprecated, reason = "older clients use it")]
+fn older_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+fn client_tls_with(
+    provider: rustls::crypto::CryptoProvider,
+    fp: &str,
+    id: Option<&Identity>,
+) -> rustls::ClientConfig {
+    let builder = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Pinned(fp.to_owned())));
     let mut config = match id {
         Some(id) => builder
             .with_client_auth_cert(id.chain.clone(), id.key.clone_key())
@@ -168,11 +180,11 @@ struct Quic {
 }
 
 async fn quic_connect(relay: &Relay, id: &Identity) -> Connection {
-    let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(client_tls(
-        &relay.running.fingerprint,
-        Some(id),
-    ))
-    .unwrap();
+    quic_connect_with(relay, client_tls(&relay.running.fingerprint, Some(id))).await
+}
+
+async fn quic_connect_with(relay: &Relay, tls: rustls::ClientConfig) -> Connection {
+    let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
     let mut config = quinn::ClientConfig::new(Arc::new(crypto));
     let mut transport = TransportConfig::default();
     transport.initial_mtu(1300);
@@ -187,7 +199,10 @@ async fn quic_connect(relay: &Relay, id: &Identity) -> Connection {
 }
 
 async fn quic_bind(relay: &Relay, id: &Identity, token: &str) -> Quic {
-    let conn = quic_connect(relay, id).await;
+    quic_bind_on(quic_connect(relay, id).await, token).await
+}
+
+async fn quic_bind_on(conn: Connection, token: &str) -> Quic {
     let (mut send, recv) = conn.open_bi().await.unwrap();
     send.write_all(format!("{}\n", bind(token)).as_bytes())
         .await
@@ -221,8 +236,11 @@ struct Tcp {
 }
 
 async fn tls_connect(relay: &Relay, id: Option<&Identity>) -> std::io::Result<TlsClient> {
-    let connector =
-        tokio_rustls::TlsConnector::from(Arc::new(client_tls(&relay.running.fingerprint, id)));
+    tls_connect_with(relay, client_tls(&relay.running.fingerprint, id)).await
+}
+
+async fn tls_connect_with(relay: &Relay, tls: rustls::ClientConfig) -> std::io::Result<TlsClient> {
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(tls));
     let stream = TcpStream::connect(relay.running.tcp_addr).await?;
     connector
         .connect(ServerName::try_from("relay").unwrap(), stream)
@@ -291,6 +309,42 @@ async fn forwards_between_two_quic_clients_unchanged() {
 
     let (_, status) = api(&relay, "GET", "/v1/status", "", SECRET).await;
     assert!(status.contains(r#""sessions":1"#), "{status}");
+}
+
+#[tokio::test]
+async fn forwards_between_an_older_and_a_current_client() {
+    let relay = relay("").await;
+    let (old, new) = (identity(), identity());
+    let token = pair(&relay, &old, &new).await;
+    let tls = client_tls_with(older_provider(), &relay.running.fingerprint, Some(&old));
+    let mut qo = quic_bind_on(quic_connect_with(&relay, tls).await, &token).await;
+    assert_eq!(qo.control().await["t"], "waiting");
+    let mut qn = quic_bind(&relay, &new, &token).await;
+    assert_eq!(qn.control().await["t"], "ready");
+    assert_eq!(qo.control().await["t"], "ready");
+
+    qo.conn.send_datagram(b"from old".to_vec().into()).unwrap();
+    let got = timeout(WAIT, qn.conn.read_datagram()).await.unwrap();
+    assert_eq!(got.unwrap().as_ref(), b"from old");
+    qn.conn.send_datagram(b"from new".to_vec().into()).unwrap();
+    let got = timeout(WAIT, qo.conn.read_datagram()).await.unwrap();
+    assert_eq!(got.unwrap().as_ref(), b"from new");
+}
+
+#[tokio::test]
+async fn key_exchange_is_post_quantum_only_with_clients_that_have_it() {
+    let relay = relay("").await;
+    let id = identity();
+    let fp = &relay.running.fingerprint;
+    let group = async |tls| {
+        let stream = tls_connect_with(&relay, tls).await.unwrap();
+        let group = stream.get_ref().1.negotiated_key_exchange_group();
+        group.unwrap().name()
+    };
+    let post_quantum = rustls::NamedGroup::X25519MLKEM768;
+    assert_eq!(group(client_tls(fp, Some(&id))).await, post_quantum);
+    let older = client_tls_with(older_provider(), fp, Some(&id));
+    assert_ne!(group(older).await, post_quantum);
 }
 
 #[tokio::test]

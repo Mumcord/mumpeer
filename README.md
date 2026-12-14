@@ -323,7 +323,7 @@ contents differ, attached to the release and listed in `SHA256SUMS`:
 - `mumpeer-<version>-linux-x86_64.cdx.json` and `…-linux-aarch64.cdx.json` for the binaries: the
   Rust crates compiled for that target (without build and test dependencies) and what is linked
   in statically: the Rust standard library, musl libc and the runtime of the Zig toolchain, with
-  the versions of the builder image. The C code of `ring` and `bovnar` is built from those crates
+  the versions of the builder image. The C code of `aws-lc-sys`, `ring` and `bovnar` is built from those crates
   and is covered by their entries.
 - `mumpeer-<version>-docker-amd64.cdx.json` and `…-docker-arm64.cdx.json` for the Docker image:
   the same as the binary of that platform, plus the Alpine packages of the image.
