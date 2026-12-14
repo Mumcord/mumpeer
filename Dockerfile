@@ -1,7 +1,7 @@
 # Multi-arch image of the mumpeer relay. The build stage runs on the build machine's own platform
 # and cross-compiles a static musl binary with zig, so an arm64 image never needs a slow emulated
 # Rust build. The `:-` defaults keep a plain `docker build` (without buildx) working.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} ghcr.io/rust-cross/cargo-zigbuild:0.24.1 AS build
+FROM --platform=${BUILDPLATFORM:-linux/amd64} ghcr.io/rust-cross/cargo-zigbuild:0.25.0 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -16,7 +16,7 @@ RUN case "${TARGETARCH:-amd64}" in \
     && cp "target/$target/release/mumpeer" /out/mumpeer
 
 # Alpine instead of scratch so operators have a shell and busybox wget for checks.
-FROM alpine:3.24
+FROM alpine:3.25
 COPY --from=build /out/mumpeer /usr/local/bin/mumpeer
 # The relay key and certificate (its identity that clients pin) live here; keep it on a volume,
 # or every restart announces a new fingerprint.
