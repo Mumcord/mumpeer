@@ -39,7 +39,7 @@ Everything is in English: chat, specs, docs, code, comments, commit messages and
 ## Stack
 
 - **Language:** Rust (edition 2024, MSRV 1.90), one crate `mumpeer` (library + `mumpeer` binary). Linux only (x86_64 and aarch64, static musl).
-- **Async runtime:** tokio. **QUIC:** quinn with datagrams. **TLS:** rustls with ring (TLS 1.3 only on the relay transports), tokio-rustls for TCP. **Certificates:** rcgen. **Hashes and random numbers:** ring.
+- **Async runtime:** tokio. **QUIC:** quinn with datagrams. **TLS:** rustls with aws-lc-rs (TLS 1.3 only on the relay transports), tokio-rustls for TCP. **Certificates:** rcgen. **Hashes and random numbers:** ring.
 - **HTTP:** the allowlist API is a small HTTP/1.1 handler on `tokio::net` (no web framework), JSON via serde/serde_json.
 - **Config:** TOML (`toml` + serde). CLI: clap. Logs: tracing (`RUST_LOG`).
 - **Packaging:** Docker image `ghcr.io/mumcord/mumpeer` (Alpine runtime, non-root), cross-built with cargo-zigbuild.

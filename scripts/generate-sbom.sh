@@ -4,7 +4,7 @@
 #   mumpeer-<version>-docker-<platform>.cdx.json  the Docker image (only with <image>)
 # A binary SBOM lists the Rust crates compiled for that target (cargo-cyclonedx, without build
 # and dev dependencies) and what the builder image links in statically: the Rust standard
-# library, musl libc and Zig's runtime. The C code of ring and bovnar is built from those crates
+# library, musl libc and Zig's runtime. The C code of aws-lc-sys, ring and bovnar is built from those crates
 # and is covered by their entries. An image SBOM lists the same and the Alpine packages of the
 # image, read from its package database.
 # The release workflow runs it; it also works locally. Usage:

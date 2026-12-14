@@ -6,6 +6,21 @@ All notable changes to mumpeer are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- TLS and QUIC use the crypto library aws-lc-rs instead of ring. Building mumpeer from source now
+  needs a C compiler and, on some targets, CMake; the release binaries and the Docker image need
+  nothing new.
+
+### Security
+
+- Connections to the relay offer the post-quantum key exchange X25519MLKEM768 and use it with
+  clients that support it (Mumcord 0.12.2 or newer). Older clients keep connecting as before.
+- `serde_json` 1.0.157 fixes three problems in reading JSON (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
+  RUSTSEC-2026-0659). The worst of them can overflow the stack on deeply nested JSON. mumpeer reads
+  messages from clients and the API into fixed structures, which that problem does not affect as
+  far as we know; the fixed version is taken anyway.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
