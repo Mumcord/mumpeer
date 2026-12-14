@@ -6,6 +6,8 @@ All notable changes to mumpeer are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### Changed
 
 - TLS and QUIC use the crypto library aws-lc-rs instead of ring. Building mumpeer from source now

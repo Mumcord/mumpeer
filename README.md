@@ -297,7 +297,7 @@ traffic.
 - Running relay sessions end on restart; Mumcord sets up a new one when needed. The bot sees
   the new `boot_id` and announces the relay again.
 - The config rejects unknown keys, so read [`CHANGELOG.md`](CHANGELOG.md) before upgrading.
-- **Chat history (next release):** the `history` use is on by default after the upgrade and
+- **Chat history (since 0.4.0):** the `history` use is on by default after the upgrade and
   appears in `uses` of `GET /v1/status`. Set `[uses] history = false` to keep it off. A history
   bot needs relay tokens from the peer bot like every user (with mumbot's default
   `registered_only`, it must be registered on the Mumble server).
