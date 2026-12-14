@@ -17,7 +17,7 @@ All notable changes to mumpeer are listed here. The format follows
 ### Security
 
 - Connections to the relay offer the post-quantum key exchange X25519MLKEM768 and use it with
-  clients that support it (Mumcord 0.12.2 or newer). Older clients keep connecting as before.
+  clients that support it (Mumcord 0.13.0 or newer). Older clients keep connecting as before.
 - `serde_json` 1.0.157 fixes three problems in reading JSON (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
   RUSTSEC-2026-0659). The worst of them can overflow the stack on deeply nested JSON. mumpeer reads
   messages from clients and the API into fixed structures, which that problem does not affect as
